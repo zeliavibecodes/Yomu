@@ -90,8 +90,8 @@ List the bubbles in Japanese reading order: right to left, top to bottom.`,
         0.2,
         { mime: body.mime === 'image/png' ? 'image/png' : 'image/jpeg', data },
         15000,   // if a model is stuck, move on to the next sooner
-        ['gemini-3.8-flash', ...MODELS],   // reading small kanji correctly matters more than saving a few seconds
-        { thinkingLevel: 'minimal' },       // it only has to read, not reason: far quicker
+        (['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-3.8-flash'].includes(body.model) ? [body.model] : null) || ['gemini-3.8-flash', ...MODELS],   // TEMP: trying models   // reading small kanji correctly matters more than saving a few seconds
+        null,
       );
       const bubbles = (out.bubbles || []).filter((b) => b.text && Array.isArray(b.box) && b.box.length === 4).slice(0, 40)
         .map((b) => ({ box: b.box.map((n) => Math.max(0, Math.min(1000, n | 0))), text: clip(b.text, 400), translation: clip(b.translation, 600) }));
