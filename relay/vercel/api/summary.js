@@ -9,6 +9,7 @@
 // POST { mode: 'help', messages: [{ role, text }], question, draft, chapter } → { suggestion, words: [{ word, reading, meaning }], explanation }
 // POST { mode: 'correct', text, question, chapter }                → { segments: [{ text, changed, was }], note, translation }
 // POST { mode: 'journal-ask', text, avoid }                         → { question, hint }   (Hibi's journal: a topic, or a follow-up to what she wrote)
+// POST { mode: 'manga', image (base64 JPEG), mime }               → { bubbles: [{ box: [top, left, bottom, right] out of 1000, text, translation }] }   (a photo of a manga page)
 // 'correct' and 'help' also take journal: true, for Hibi's journal instead of a book chapter.
 
 const ORIGINS = [/^https:\/\/zeliavibecodes\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/];
@@ -25,7 +26,7 @@ export function OPTIONS(request) {
   return new Response(null, { headers: { ...corsFor(request), 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type' } });
 }
 
-async function gemini(prompt, schema, temperature = 0.3) {
+async function gemini(prompt, schema, temperature = 0.3, image = null) {
   const key = process.env.GEMINI_API_KEY;
   let last = '';
   for (const model of MODELS) {
@@ -36,7 +37,7 @@ async function gemini(prompt, schema, temperature = 0.3) {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
-        contents: [{ role: 'user', parts: [{ text: prompt }] }],
+        contents: [{ role: 'user', parts: [...(image ? [{ inlineData: { mimeType: image.mime, data: image.data } }] : []), { text: prompt }] }],
         generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature },
       }),
     });
@@ -72,6 +73,21 @@ export async function POST(request) {
         { type: 'OBJECT', properties: { stories: { type: 'ARRAY', items: { type: 'OBJECT', properties: { id: { type: 'STRING' }, title: { type: 'STRING' }, line: { type: 'STRING' }, quote: { type: 'STRING' } }, required: ['id', 'title', 'line'] } } }, required: ['stories'] },
       );
       return json({ stories: out.stories || [] }, 200, cors);
+    }
+    if (body.mode === 'manga') {
+      const data = String(body.image || '');
+      if (data.length < 200 || data.length > 3_500_000) return json({ error: 'Bad image' }, 400, cors);
+      const out = await gemini(
+        `This is a photo of a page of a Japanese manga, taken for a learner who is reading it herself. Find every speech bubble, thought bubble and narration box that holds Japanese text. Skip sound effects drawn into the art and any text outside the story.
+For each one give: "box", its outline as [top, left, bottom, right], each a whole number from 0 to 1000 measured across the whole image; "text", the Japanese exactly as printed, in reading order, with no furigana, no line breaks and no spaces; and "translation", a natural English translation that fits the scene.
+List the bubbles in Japanese reading order: right to left, top to bottom.`,
+        { type: 'OBJECT', properties: { bubbles: { type: 'ARRAY', items: { type: 'OBJECT', properties: { box: { type: 'ARRAY', items: { type: 'INTEGER' } }, text: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['box', 'text', 'translation'] } } }, required: ['bubbles'] },
+        0.2,
+        { mime: body.mime === 'image/png' ? 'image/png' : 'image/jpeg', data },
+      );
+      const bubbles = (out.bubbles || []).filter((b) => b.text && Array.isArray(b.box) && b.box.length === 4).slice(0, 40)
+        .map((b) => ({ box: b.box.map((n) => Math.max(0, Math.min(1000, n | 0))), text: clip(b.text, 400), translation: clip(b.translation, 600) }));
+      return json({ bubbles }, 200, cors);
     }
     if (body.mode === 'explain') {
       const text = clip(body.text, 400), context = clip(body.context, 800);

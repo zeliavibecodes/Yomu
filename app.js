@@ -1185,6 +1185,32 @@ async function wrapOffline(batch) {
   countPages(); showProgress(); markGhostDirty();
 }
 
+/* =========================================================
+   Manga mode (camera): see manga.js
+   ========================================================= */
+let mangaMod = null;
+// Cut each bubble's text into words: jpdb when it's reachable, otherwise the offline dictionary.
+async function mangaTokenize(texts) {
+  if (settings.key && navigator.onLine) return parseTexts(texts);
+  if (dict.available) {
+    const od = await dictModule();
+    await od.ready();
+    return texts.map((t) => {
+      const { tokens, words } = od.parse(t, () => null);
+      for (const w of Object.values(words)) if (!vocab.has(w.key)) vocab.set(w.key, w);
+      return tokens;
+    });
+  }
+  return null;
+}
+async function openManga() {
+  if (!mangaMod) {
+    mangaMod = await import(`./manga.js${V}`);
+    mangaMod.init({ vocab, esc, openSheet, closeSheet, tokenize: mangaTokenize });
+  }
+  mangaMod.open();
+}
+
 async function pump() {
   const useDictOnly = !settings.key || reader.offline;
   if (reader.running || (useDictOnly && !dict.available) || (!settings.key && !dict.available)) return;
@@ -2265,6 +2291,7 @@ function init() {
   showSyncState();
   setTimeout(flushPending, 1500);
   $('libSettingsBtn').addEventListener('click', () => openSheet('settingsSheet'));
+  $('mangaBtn').addEventListener('click', openManga);
   $('scrim').addEventListener('click', closeSheet);
   $('learnBtn').addEventListener('click', startLearning);
   $('reviewPill').addEventListener('click', () => { $('reviewPill').hidden = true; startLearning(); });
