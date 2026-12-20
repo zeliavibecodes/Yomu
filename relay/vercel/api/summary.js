@@ -28,6 +28,7 @@ export function OPTIONS(request) {
 
 async function gemini(prompt, schema, temperature = 0.3, image = null) {
   const key = process.env.GEMINI_API_KEY;
+  const tried = [];
   let last = '';
   for (const model of MODELS) {
     let res;
@@ -41,15 +42,16 @@ async function gemini(prompt, schema, temperature = 0.3, image = null) {
         generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature },
       }),
     });
-    } catch (e) { last = `${model}: no answer (${e.name})`; continue; }
+    } catch (e) { last = `${model}: no answer (${e.name})`; tried.push(last); continue; }
     if (res.ok) {
       const data = await res.json();
       return JSON.parse(data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '{}');
     }
     last = `${model}: ${res.status} ${(await res.text()).slice(0, 200)}`;
+    tried.push(last);
     if (res.status === 401 || res.status === 403) break;   // a key problem: another model won't help
   }
-  throw new Error(last);
+  throw new Error(tried.join(' | ') || last);
 }
 
 const WRITER = 'You help an English speaker who reads Japanese novels as a learner practise writing in Japanese. Aim at JLPT N3: she is moving from N4 to N3 and wants to be pushed there. Explanations are in plain, everyday English: no jargon, no exclamation marks.';
