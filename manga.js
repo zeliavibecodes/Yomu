@@ -41,7 +41,9 @@ export async function open() {
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 1920 }, height: { ideal: 1440 } }, audio: false });
     const v = $('mangaVideo');
+    v.muted = true;
     v.srcObject = stream;
+    v.hidden = false;   // reset() hid it, because there was no camera yet
     await v.play().catch(() => {});
     say('Hold the page steady and tap the circle.');
   } catch (e) {
