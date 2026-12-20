@@ -134,9 +134,13 @@ async function found(canvas) {
   if (!navigator.onLine) { say('You’re offline. Reading a page needs an internet connection.'); return; }
   say('Reading the page…', true);
   try {
-    const res = await fetch(URL_MANGA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'manga', mime: 'image/jpeg', image: url.split(',')[1] }) });
+    const send = () => fetch(URL_MANGA, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ mode: 'manga', mime: 'image/jpeg', image: url.split(',')[1] }) });
+    let res = await send().catch(() => null);
+    // Gemini sometimes stalls for a moment: one automatic second try before giving up.
+    if (mine === job && (!res || (!res.ok && res.status !== 503 && res.status !== 400))) { say('Still reading…', true); res = await send().catch(() => null); }
+    if (!res) throw new Error('The page couldn’t be sent. Check your connection and try again.');
     if (res.status === 503) throw new Error('Reading pages needs a Gemini key on the Vercel relay.');
-    if (!res.ok) throw new Error('The page couldn’t be read right now. Try again in a moment.');
+    if (!res.ok) throw new Error('The page couldn’t be read right now. Tap the square, then take the picture again.');
     const out = await res.json();
     if (mine !== job) return;
     bubbles = (out.bubbles || []).map((b) => ({ ...b, words: null }));
