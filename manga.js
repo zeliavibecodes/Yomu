@@ -45,7 +45,8 @@ export async function open() {
     v.srcObject = stream;
     v.hidden = false;   // reset() hid it, because there was no camera yet
     await v.play().catch(() => {});
-    say('Hold the page steady and tap the circle.');
+    setTimeout(() => { if (stream && !frame && !v.videoWidth) say('The camera is on but not showing a picture. Close and reopen Yomu, then try again.'); }, 2500);
+    say('Point at the page and tap the circle.');
   } catch (e) {
     fallback(e && e.name === 'NotAllowedError' ? 'Camera access is off. Allow it for Yomu in Settings, or take a photo instead.' : '');
   }
@@ -91,7 +92,7 @@ function say(msg, busy = false) {
 
 function retake() {
   reset();
-  say(stream ? 'Hold the page steady and tap the circle.' : '');
+  say(stream ? 'Point at the page and tap the circle.' : '');
   if (!stream) fallback();
 }
 

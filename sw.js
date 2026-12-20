@@ -1,5 +1,5 @@
 // Keeps the app itself available offline. Books live in IndexedDB, not here.
-const VERSION = 'yomu-v52';
+const VERSION = 'yomu-v53';
 const FILES = ['./', 'index.html', 'style.css', 'app.js', 'vendor/jszip.min.js', 'offline-dict.js', 'discover.js', 'webnovel.js', 'webdiscover.js', 'learn.js', 'write.js', 'manga.js', 'manifest.webmanifest', 'bg/room.jpg', 'bg/grid.jpg', 'bg/tunnel.jpg', 'bg/haze.jpg', 'bg/room-thumb.jpg', 'bg/grid-thumb.jpg', 'bg/tunnel-thumb.jpg', 'bg/haze-thumb.jpg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png'];
 
 self.addEventListener('install', (e) => {
@@ -13,7 +13,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('/web-relay')) return;
   e.respondWith(
-    fetch(e.request)
+    fetch(e.request, { cache: 'no-cache' })   // always check with the server, so updates show up right away
       .then((res) => { const copy = res.clone(); caches.open(VERSION).then((c) => c.put(e.request, copy)); return res; })
       .catch(() => caches.match(e.request, { ignoreSearch: true }))
   );
