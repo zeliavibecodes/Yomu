@@ -14,6 +14,7 @@
 
 const ORIGINS = [/^https:\/\/zeliavibecodes\.github\.io$/, /^http:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/];
 const MODELS = [process.env.GEMINI_MODEL, 'gemini-3.5-flash-lite', 'gemini-flash-latest'].filter(Boolean);
+const thinkOk = new Map();   // model -> false once it has refused a thinking setting
 const clip = (s, n) => String(s || '').slice(0, n);
 
 const corsFor = (request) => {
@@ -26,7 +27,7 @@ export function OPTIONS(request) {
   return new Response(null, { headers: { ...corsFor(request), 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type' } });
 }
 
-async function gemini(prompt, schema, temperature = 0.3, image = null, timeoutMs = 20000, models = MODELS) {
+async function gemini(prompt, schema, temperature = 0.3, image = null, timeoutMs = 20000, models = MODELS, think = null) {
   const key = process.env.GEMINI_API_KEY;
   const tried = [];
   let last = '';
@@ -39,7 +40,7 @@ async function gemini(prompt, schema, temperature = 0.3, image = null, timeoutMs
       headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
       body: JSON.stringify({
         contents: [{ role: 'user', parts: [...(image ? [{ inlineData: { mimeType: image.mime, data: image.data } }] : []), { text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature },
+        generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature, ...(think && thinkOk.get(model) !== false ? { thinkingConfig: think } : {}) },
       }),
     });
     } catch (e) { last = `${model}: no answer (${e.name})`; tried.push(last); continue; }
@@ -47,7 +48,9 @@ async function gemini(prompt, schema, temperature = 0.3, image = null, timeoutMs
       const data = await res.json();
       return JSON.parse(data.candidates?.[0]?.content?.parts?.map((p) => p.text).join('') || '{}');
     }
-    last = `${model}: ${res.status} ${(await res.text()).slice(0, 200)}`;
+    const errText = (await res.text()).slice(0, 200);
+    if (res.status === 400 && think && thinkOk.get(model) !== false && /thinking/i.test(errText)) { thinkOk.set(model, false); models = [model, ...models.slice(models.indexOf(model) + 1)]; return gemini(prompt, schema, temperature, image, timeoutMs, models, think); }
+    last = `${model}: ${res.status} ${errText}`;
     tried.push(last);
     if (res.status === 401 || res.status === 403) break;   // a key problem: another model won't help
   }
@@ -88,6 +91,7 @@ List the bubbles in Japanese reading order: right to left, top to bottom.`,
         { mime: body.mime === 'image/png' ? 'image/png' : 'image/jpeg', data },
         15000,   // if a model is stuck, move on to the next sooner
         ['gemini-3.8-flash', ...MODELS],   // reading small kanji correctly matters more than saving a few seconds
+        { thinkingLevel: 'minimal' },       // it only has to read, not reason: far quicker
       );
       const bubbles = (out.bubbles || []).filter((b) => b.text && Array.isArray(b.box) && b.box.length === 4).slice(0, 40)
         .map((b) => ({ box: b.box.map((n) => Math.max(0, Math.min(1000, n | 0))), text: clip(b.text, 400), translation: clip(b.translation, 600) }));
