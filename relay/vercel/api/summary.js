@@ -26,11 +26,11 @@ export function OPTIONS(request) {
   return new Response(null, { headers: { ...corsFor(request), 'Access-Control-Allow-Methods': 'POST', 'Access-Control-Allow-Headers': 'Content-Type' } });
 }
 
-async function gemini(prompt, schema, temperature = 0.3, image = null, timeoutMs = 20000) {
+async function gemini(prompt, schema, temperature = 0.3, image = null, timeoutMs = 20000, models = MODELS) {
   const key = process.env.GEMINI_API_KEY;
   const tried = [];
   let last = '';
-  for (const model of MODELS) {
+  for (const model of models) {
     let res;
     try {
       res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
@@ -86,7 +86,8 @@ List the bubbles in Japanese reading order: right to left, top to bottom.`,
         { type: 'OBJECT', properties: { bubbles: { type: 'ARRAY', items: { type: 'OBJECT', properties: { box: { type: 'ARRAY', items: { type: 'INTEGER' } }, text: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['box', 'text', 'translation'] } } }, required: ['bubbles'] },
         0.2,
         { mime: body.mime === 'image/png' ? 'image/png' : 'image/jpeg', data },
-        12000,   // a page normally takes about 5 seconds; if a model is stuck, move on to the next sooner
+        15000,   // if a model is stuck, move on to the next sooner
+        ['gemini-3.8-flash', ...MODELS],   // reading small kanji correctly matters more than saving a few seconds
       );
       const bubbles = (out.bubbles || []).filter((b) => b.text && Array.isArray(b.box) && b.box.length === 4).slice(0, 40)
         .map((b) => ({ box: b.box.map((n) => Math.max(0, Math.min(1000, n | 0))), text: clip(b.text, 400), translation: clip(b.translation, 600) }));
