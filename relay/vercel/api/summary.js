@@ -89,8 +89,8 @@ List the bubbles in Japanese reading order: right to left, top to bottom.`,
         { type: 'OBJECT', properties: { bubbles: { type: 'ARRAY', items: { type: 'OBJECT', properties: { box: { type: 'ARRAY', items: { type: 'INTEGER' } }, text: { type: 'STRING' }, translation: { type: 'STRING' } }, required: ['box', 'text', 'translation'] } } }, required: ['bubbles'] },
         0.2,
         { mime: body.mime === 'image/png' ? 'image/png' : 'image/jpeg', data },
-        15000,   // if a model is stuck, move on to the next sooner
-        (['gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-2.5-flash', 'gemini-3.8-flash'].includes(body.model) ? [body.model] : null) || ['gemini-3.8-flash', ...MODELS],   // TEMP: trying models   // reading small kanji correctly matters more than saving a few seconds
+        12000,   // if a model is stuck, move on to the next sooner
+        ['gemini-3.1-flash-lite', ...MODELS],   // fast (about 4 seconds) and the most accurate on small kanji in my tests
         null,
       );
       const bubbles = (out.bubbles || []).filter((b) => b.text && Array.isArray(b.box) && b.box.length === 4).slice(0, 40)
